@@ -46,15 +46,22 @@ async function notaireDeLaFiche(id: string | undefined, db: ReturnType<typeof su
 //
 // Envoyée depuis la fiche d'un notaire non inscrit (components/DemandeRappel.tsx).
 // Route publique : champ piège, limite par IP et par e-mail, validation zod.
-// La ligne est enregistrée avec la clé service role (RLS sans policy), puis
-// contact@notaires.io reçoit le détail. Aucun mail n'est envoyé au visiteur.
+// La ligne est enregistrée avec la clé service role (RLS sans policy). Si l'e-mail du
+// notaire de la fiche est connu, la demande lui est envoyée (copie cachée à contact@)
+// et le visiteur reçoit une confirmation ; contact@notaires.io reçoit toujours le détail.
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const echapper = (s: string | null | undefined) =>
   (s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-function emailAdmin(l: DemandeLead, id: string | null, n: NotaireFiche | null, totalFiche: number | null): string {
+function emailAdmin(
+  l: DemandeLead,
+  id: string | null,
+  n: NotaireFiche | null,
+  totalFiche: number | null,
+  transmise = false,
+): string {
   const ligne = (k: string, v: string) =>
     `<tr><td style="padding:4px 12px 4px 0;color:#7588a8;white-space:nowrap;vertical-align:top">${k}</td><td style="padding:4px 0;color:#1C4587"><strong>${v}</strong></td></tr>`;
   return emailLayout(`
@@ -82,8 +89,51 @@ function emailAdmin(l: DemandeLead, id: string | null, n: NotaireFiche | null, t
     </table>` : ""}
     <p style="font-size:13px;color:#5a6a8a;line-height:1.6">
       Le visiteur a accepté que sa demande soit transmise à un notaire pour être recontacté.${id ? `<br>Référence : ${id}` : ""}
+      <br>${transmise && n?.email
+        ? `<strong>Transmise automatiquement à ${echapper(n.email)}</strong> (copie cachée à contact@) ; le client a reçu la confirmation.`
+        : "<strong>Non transmise</strong> : aucun e-mail connu pour ce notaire, à traiter à la main."}
     </p>
   `);
+}
+
+// Mail au notaire de la fiche (modèle validé le 30/11/2026) : la demande du client
+// + présentation de Notaires.io. Contenu aligné à gauche, comme le modèle.
+function emailNotaire(l: DemandeLead): string {
+  const ligne = (k: string, v: string) =>
+    `<tr><td style="padding:4px 12px 4px 0;color:#7588a8;white-space:nowrap;vertical-align:top">${k}</td><td style="padding:4px 0"><strong>${v}</strong></td></tr>`;
+  const fiche = `${SITE}/notaires/${encodeURIComponent(l.notaireFicheId ?? "")}`;
+  const objet = [libelleObjet(l.objet), l.ville].filter(Boolean).join(", ");
+  return emailLayout(`<div style="text-align:left;font-size:14px;line-height:1.6">
+    <p style="margin:0 0 16px">Maître,</p>
+    <p style="margin:0 0 16px">Un client a souhaité vous contacter via <a href="${fiche}" style="color:#4980E6">votre fiche sur Notaires.io</a> :</p>
+    <table style="margin:0 0 16px;font-size:14px;text-align:left">
+      ${ligne("Nom", echapper(`${l.prenom} ${l.nom}`))}
+      ${ligne("E-mail", `<a href="mailto:${echapper(l.email)}" style="color:#4980E6">${echapper(l.email)}</a>`)}
+      ${l.telephone ? ligne("Téléphone", echapper(l.telephone)) : ""}
+      ${ligne("Objet", echapper(objet))}
+      ${l.message ? ligne("Message", echapper(l.message).replace(/\n/g, "<br>")) : ""}
+    </table>
+    <p style="margin:0 0 24px;font-size:13px;color:#5a6a8a">Le client a accepté que sa demande vous soit transmise pour être recontacté.</p>
+    <h2 style="font-size:16px;font-weight:700;margin:24px 0 10px;color:#1a1a2e">Notaires.io, le « Doctolib des notaires »</h2>
+    <p style="margin:0 0 16px">Notaires.io est l'annuaire des notaires de France avec prise de rendez-vous en ligne : les clients trouvent un notaire, consultent ses créneaux et réservent directement, et l'étude gère son agenda et ses rendez-vous depuis un espace dédié.</p>
+    <p style="margin:0 0 24px">Votre fiche est déjà référencée et reçoit des demandes. Nous serions ravis de vous accueillir sur la plateforme pour gérer vos rendez-vous en ligne.</p>
+    <p style="margin:0 0 24px;text-align:center"><a href="${SITE}" style="display:inline-block;background:#4980E6;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:10px">Découvrir Notaires.io</a></p>
+    <p style="margin:0">Bien cordialement,<br><strong>L'équipe Notaires.io</strong></p>
+  </div>`);
+}
+
+// Confirmation au client : sa demande est partie chez le notaire de la fiche.
+function emailClient(l: DemandeLead, n: NotaireFiche): string {
+  const coord = [n.ville, n.adresse && n.adresse !== n.ville ? n.adresse : null, n.telephone ? `tél. ${n.telephone}` : null]
+    .filter(Boolean)
+    .map((x) => echapper(x))
+    .join(", ");
+  return emailLayout(`<div style="text-align:left;font-size:14px;line-height:1.6">
+    <h1 style="font-size:20px;font-weight:700;margin:0 0 16px;color:#1a1a2e;text-align:center">Votre demande a été transmise au notaire</h1>
+    <p style="margin:0 0 16px">Bonjour ${echapper(l.prenom)},</p>
+    <p style="margin:0 0 16px">Votre demande a bien été transmise à <strong>${echapper(n.nom ?? "votre notaire")}</strong>${coord ? ` (${coord})` : ""}, qui vous recontactera prochainement pour organiser votre consultation.</p>
+    <p style="margin:0">Merci d'avoir utilisé Notaires.io.<br>Cordialement,<br><strong>L'équipe Notaires.io</strong></p>
+  </div>`);
 }
 
 export async function POST(req: NextRequest) {
@@ -147,10 +197,28 @@ export async function POST(req: NextRequest) {
     totalFiche = count ?? null;
   }
 
+  // Notaire de la fiche joignable : la demande part directement chez lui (copie cachée
+  // à contact@notaires.io), et le client reçoit la confirmation de transmission.
+  // Sans e-mail connu, seul contact@notaires.io est prévenu, comme avant.
+  let transmise = false;
+  if (notaire?.email) {
+    transmise = await sendEmail(
+      notaire.email,
+      `Demande de rendez-vous d'un client${l.ville ? ` à ${l.ville}` : ""} – Notaires.io`,
+      emailNotaire(l),
+      { bcc: ADMIN_EMAIL, replyTo: ADMIN_EMAIL },
+    );
+    if (transmise) {
+      await sendEmail(l.email, "Votre demande a été transmise au notaire – Notaires.io", emailClient(l, notaire), {
+        replyTo: ADMIN_EMAIL,
+      });
+    }
+  }
+
   await sendEmail(
     ADMIN_EMAIL,
-    `[Notaires.io] Demande de rappel : ${libelleObjet(l.objet)}${l.ville ? ` à ${l.ville}` : ""}${notaire?.nom ? ` (fiche ${notaire.nom})` : ""}`,
-    emailAdmin(l, data?.id ?? null, notaire, totalFiche),
+    `[Notaires.io] Demande de rappel : ${libelleObjet(l.objet)}${l.ville ? ` à ${l.ville}` : ""}${notaire?.nom ? ` (fiche ${notaire.nom})` : ""}${transmise ? " — transmise au notaire" : ""}`,
+    emailAdmin(l, data?.id ?? null, notaire, totalFiche, transmise),
   );
 
   return NextResponse.json({ ok: true });

@@ -334,12 +334,11 @@ export async function claimProfile(
 }
 
 // Récupère le profil d'un notaire à partir de son Supabase auth user_id.
-export async function getProfileByUserId(userId: string): Promise<ListingNotaire | null> {
-  const { data, error } = await supabase
-    .from("notaire_profiles")
-    .select("*")
-    .eq("user_id", userId)
-    .maybeSingle();
+// Passe par la fonction SQL mon_profil_notaire() : elle ne renvoie que la fiche du compte
+// connecté (auth.uid()), car les colonnes email/stripe ne sont plus lisibles directement.
+export async function getProfileByUserId(_userId: string): Promise<ListingNotaire | null> {
+  const { data: lignes, error } = await supabase.rpc("mon_profil_notaire");
+  const data = Array.isArray(lignes) ? lignes[0] : null;
 
   if (error || !data) return null;
 

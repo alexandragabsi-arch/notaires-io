@@ -5,6 +5,7 @@ import { sendEmail, emailLayout, ADMIN_EMAIL, SITE } from "@/lib/email";
 import { schemaLead, libelleObjet, type DemandeLead } from "@/lib/leads-visiteurs";
 import { getAllNotaires } from "@/lib/notaires-source";
 import { LISTING_NOTAIRES } from "@/lib/notaires-listing";
+import EMAILS_NOTAIRES from "@/data/emails-notaires.json";
 
 /** Notaire de la fiche d'origine, pour la prospection. Jamais renvoyé au visiteur. */
 type NotaireFiche = {
@@ -17,9 +18,13 @@ type NotaireFiche = {
   site: string | null;
 };
 
+/** E-mails relevés à la main (annuaire notaires.fr) pour des fiches sans e-mail : id de fiche → e-mail. */
+const EMAILS_RELEVES = EMAILS_NOTAIRES as Record<string, { email: string; source?: string }>;
+
 /**
  * Coordonnées publiques connues du notaire de la fiche : annuaire importé,
- * complété par le profil notaire_profiles de même id s'il existe.
+ * complété par le profil notaire_profiles de même id s'il existe, puis par
+ * data/emails-notaires.json (e-mails relevés sur notaires.fr).
  */
 async function notaireDeLaFiche(id: string | undefined, db: ReturnType<typeof supabaseAdmin>): Promise<NotaireFiche | null> {
   if (!id) return null;
@@ -36,7 +41,7 @@ async function notaireDeLaFiche(id: string | undefined, db: ReturnType<typeof su
     office: v(profil?.office_name, fiche?.officeName),
     ville: v(profil?.city, fiche?.city),
     adresse: v(profil?.address, fiche?.address),
-    email: v(profil?.email, fiche?.email),
+    email: v(profil?.email, fiche?.email, EMAILS_RELEVES[id]?.email),
     telephone: v(profil?.phone, fiche?.phone),
     site: v(profil?.website, fiche?.website),
   };

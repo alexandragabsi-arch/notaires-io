@@ -108,7 +108,9 @@ export function clearStoredProfiles(): void {
 export async function getRemoteProfiles(): Promise<ListingNotaire[]> {
   const { data, error } = await supabase
     .from("notaire_profiles")
-    .select("*")
+    // Colonnes publiques uniquement : jamais email / stripe_customer_id / user_id
+    // (le rôle anonyme n'y a plus accès, cf. migration 20261130_notaire_profiles_colonnes_privees).
+    .select("id, name, initials, color, city, office_name, crpcen, website, address, phone, role, specialties, sub_specialties, languages, bio, photo, slot_matrix, disponibilites, created_at")
     .eq("verifie", true) // compte rattaché à l'e-mail confirmé
     .or("subscription_status.is.null,subscription_status.neq.expire")
     .order("created_at", { ascending: false });
@@ -126,7 +128,6 @@ export async function getRemoteProfiles(): Promise<ListingNotaire[]> {
     website: row.website as string | undefined,
     address: row.address as string | undefined,
     phone: row.phone as string | undefined,
-    email: row.email as string | undefined,
     role: row.role as "associé" | "salarié" | undefined,
     specialties: (row.specialties as string[]) || [],
     subSpecialties: (row.sub_specialties as string[] | null) || undefined,

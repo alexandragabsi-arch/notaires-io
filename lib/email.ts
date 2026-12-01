@@ -18,6 +18,7 @@ export async function sendEmail(
   to: string | string[],
   subject: string,
   html: string,
+  options: { bcc?: string | string[]; replyTo?: string } = {},
 ): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   // On ne bloque jamais l'appelant, mais on laisse une trace : sans ce log,
@@ -34,7 +35,14 @@ export async function sendEmail(
         Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ from: FROM, to, subject, html }),
+      body: JSON.stringify({
+        from: FROM,
+        to,
+        subject,
+        html,
+        ...(options.bcc ? { bcc: options.bcc } : {}),
+        ...(options.replyTo ? { reply_to: options.replyTo } : {}),
+      }),
     });
     if (!res.ok) {
       const detail = await res.text().catch(() => "");

@@ -53,7 +53,8 @@ async function notaireDeLaFiche(id: string | undefined, db: ReturnType<typeof su
 // Route publique : champ piège, limite par IP et par e-mail, validation zod.
 // La ligne est enregistrée avec la clé service role (RLS sans policy). Si l'e-mail du
 // notaire de la fiche est connu, la demande lui est envoyée (copie cachée à contact@)
-// et le visiteur reçoit une confirmation ; contact@notaires.io reçoit toujours le détail.
+// et le visiteur reçoit une confirmation ; sinon il reçoit un accusé de réception.
+// contact@notaires.io reçoit toujours le détail.
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -66,6 +67,7 @@ function emailAdmin(
   n: NotaireFiche | null,
   totalFiche: number | null,
   transmise = false,
+  accuse = false,
 ): string {
   const ligne = (k: string, v: string) =>
     `<tr><td style="padding:4px 12px 4px 0;color:#7588a8;white-space:nowrap;vertical-align:top">${k}</td><td style="padding:4px 0;color:#1C4587"><strong>${v}</strong></td></tr>`;
@@ -96,7 +98,7 @@ function emailAdmin(
       Le visiteur a accepté que sa demande soit transmise à un notaire pour être recontacté.${id ? `<br>Référence : ${id}` : ""}
       <br>${transmise && n?.email
         ? `<strong>Transmise automatiquement à ${echapper(n.email)}</strong> (copie cachée à contact@) ; le client a reçu la confirmation.`
-        : "<strong>Non transmise</strong> : aucun e-mail connu pour ce notaire, à traiter à la main."}
+        : `<strong>Non transmise</strong> : aucun e-mail connu pour ce notaire, à traiter à la main.${accuse ? " Le client a reçu un accusé de réception." : ""}`}
     </p>
   `);
 }
@@ -137,6 +139,20 @@ function emailClient(l: DemandeLead, n: NotaireFiche): string {
     <h1 style="font-size:20px;font-weight:700;margin:0 0 16px;color:#1a1a2e;text-align:center">Votre demande a été transmise au notaire</h1>
     <p style="margin:0 0 16px">Bonjour ${echapper(l.prenom)},</p>
     <p style="margin:0 0 16px">Votre demande a bien été transmise à <strong>${echapper(n.nom ?? "votre notaire")}</strong>${coord ? ` (${coord})` : ""}, qui vous recontactera prochainement pour organiser votre consultation.</p>
+    <p style="margin:0">Merci d'avoir utilisé Notaires.io.<br>Cordialement,<br><strong>L'équipe Notaires.io</strong></p>
+  </div>`);
+}
+
+// Accusé de réception au client quand la demande n'a pas pu partir directement chez
+// le notaire (pas d'e-mail connu) : contact@notaires.io la traite à la main.
+function emailClientRecue(l: DemandeLead): string {
+  const objet = [libelleObjet(l.objet), l.ville].filter(Boolean).map((x) => echapper(x)).join(", ");
+  return emailLayout(`<div style="text-align:justify;font-size:14px;line-height:1.6">
+    <h1 style="font-size:20px;font-weight:700;margin:0 0 16px;color:#1a1a2e;text-align:center">Nous avons bien reçu votre demande</h1>
+    <p style="margin:0 0 16px">Bonjour ${echapper(l.prenom)},</p>
+    <p style="margin:0 0 16px">Nous avons bien reçu votre demande pour être recontacté par un notaire (<strong>${objet}</strong>).</p>
+    <p style="margin:0 0 16px">Votre demande sera transmise au notaire, qui vous recontactera directement.</p>
+    <p style="margin:0 0 16px">Pour toute précision, il vous suffit de répondre à ce message.</p>
     <p style="margin:0">Merci d'avoir utilisé Notaires.io.<br>Cordialement,<br><strong>L'équipe Notaires.io</strong></p>
   </div>`);
 }
@@ -219,11 +235,17 @@ export async function POST(req: NextRequest) {
       });
     }
   }
+  // Sinon, le client reçoit quand même un accusé de réception.
+  const accuse = transmise
+    ? false
+    : await sendEmail(l.email, "Nous avons bien reçu votre demande – Notaires.io", emailClientRecue(l), {
+        replyTo: ADMIN_EMAIL,
+      });
 
   await sendEmail(
     ADMIN_EMAIL,
     `[Notaires.io] Demande de rappel : ${libelleObjet(l.objet)}${l.ville ? ` à ${l.ville}` : ""}${notaire?.nom ? ` (fiche ${notaire.nom})` : ""}${transmise ? " — transmise au notaire" : ""}`,
-    emailAdmin(l, data?.id ?? null, notaire, totalFiche, transmise),
+    emailAdmin(l, data?.id ?? null, notaire, totalFiche, transmise, accuse),
   );
 
   return NextResponse.json({ ok: true });

@@ -92,7 +92,7 @@ export function emailConfirmationClient(o: {
         ${ligne("Date", `<strong>${quand.charAt(0).toUpperCase() + quand.slice(1)}</strong>`)}
         ${ligne("Lieu", lieu)}
         ${ligne("Notaire", echapper(o.notaireNom))}
-        ${o.dossier ? ligne("Objet", echapper(o.dossier)) : ""}
+        ${o.dossier ? ligne("Objet", echapper(o.dossier).replace(/\r?\n/g, "<br>")) : ""}
         ${autres.length ? ligne(autres.length > 1 ? "Autres participants" : "Autre participant", autres.map((p) => `${echapper(p.prenom)} ${echapper(p.nom)} (${echapper(p.role)})`).join("<br>")) : ""}
       </table>
     </div>

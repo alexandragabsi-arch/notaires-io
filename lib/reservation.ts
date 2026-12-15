@@ -4,17 +4,8 @@
 // limites) restent à la charge de l'appelant.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { sendEmail } from "@/lib/email";
-import { emailDuNotaire } from "@/lib/email-notaire";
 import { isoCreneau } from "@/lib/creneau";
-import { emailConfirmationClient, dateLongue, echapper } from "@/lib/emails/confirmation-rdv";
-import { adresseAffichee, adresseCompleteBAN } from "@/lib/adresse";
-import {
-  emailConfirmationParticipant,
-  envoyerAuxParticipants,
-  participantsAPrevenir,
-  sujetConfirmationParticipant,
-} from "@/lib/emails/rdv-participant";
+import { COLONNES_NOTIFICATION, notifierReservation, type ReservationANotifier } from "@/lib/notifications-reservation";
 
 export interface Participant {
   civilite: string;
@@ -79,7 +70,10 @@ export async function enregistrerReservation(
     user_id: userId || null,
     source: source ?? "inconnu",
     status: "confirmed",
-  }).select("id").single();
+    // À envoyer : rempli par notifierReservation, sinon repris par le cron.
+    notif_client_le: null,
+    notif_notaire_le: null,
+  }).select(COLONNES_NOTIFICATION).single();
 
   // 23505 = index bookings_creneau_unique : le créneau vient d'être pris,
   // depuis le site ou depuis l'app.
@@ -91,73 +85,15 @@ export async function enregistrerReservation(
     return { ok: false, code: "erreur", message: "Erreur de réservation" };
   }
 
-  const bookingId = data?.id as string;
+  const bookingId = (data as unknown as ReservationANotifier).id;
 
-  // ── Coordonnées du notaire (adresse du cabinet, e-mail de notification) ────
-  const { data: notaireRow } = await supabase
-    .from("notaire_profiles")
-    .select("address, city, office_name")
-    .eq("id", notaireId)
-    .maybeSingle();
-
-  const etude = (notaireRow?.office_name as string | null) ?? null;
-  // Adresse du cabinet avec code postal et ville, même si le notaire n'a saisi que la rue.
-  const adresse = notaireRow?.address
-    ? adresseAffichee(await adresseCompleteBAN(notaireRow.address as string, (notaireRow.city as string | null) ?? ""), notaireRow.city as string | null) ?? null
-    : null;
-
-  // ── Email client ─────────────────────────────────────────────────────────────
-  if (client.email) {
-    await sendEmail(
-      client.email,
-      `Votre rendez-vous du ${dateLongue(slotKey)} avec ${notaireNom} est confirmé`,
-      emailConfirmationClient({
-        bookingId,
-        client,
-        notaireNom,
-        etude,
-        adresse,
-        slotKey,
-        modalite,
-        dossier,
-        participants,
-      }),
-    );
+  // ── E-mails client, notaire et participants ──────────────────────────────────
+  // Un envoi refusé ne fait pas échouer la réservation : le cron réessaiera.
+  try {
+    await notifierReservation(supabase, data as unknown as ReservationANotifier);
+  } catch (e) {
+    console.error(`[notifications] Réservation ${bookingId} : ${(e as Error).message}`);
   }
-
-  const notaireEmail = (await emailDuNotaire(supabase, notaireId)) || "contact@notaires.io";
-
-  // ── Email notification notaire ────────────────────────────────────────────────
-  const notifHtml = `
-    <div style="font-family:Inter,sans-serif;max-width:600px;margin:0 auto;padding:40px 24px;color:#1a1a2e">
-      <h2 style="font-size:18px;font-weight:700;margin-bottom:16px">
-        Nouvelle réservation — ${echapper(slotLabel)}
-      </h2>
-      <table style="width:100%;border-collapse:collapse;font-size:14px;text-align:left">
-        <tr><td style="padding:6px 0;color:#5a6a8a;width:140px">Notaire</td><td style="font-weight:600">${echapper(notaireNom)} (${echapper(notaireId)})</td></tr>
-        <tr><td style="padding:6px 0;color:#5a6a8a">Créneau</td><td>${echapper(slotLabel)}</td></tr>
-        <tr><td style="padding:6px 0;color:#5a6a8a">Modalité</td><td>${echapper(modalite)}</td></tr>
-        <tr><td style="padding:6px 0;color:#5a6a8a">Dossier</td><td>${echapper(dossier)}</td></tr>
-        <tr><td style="padding:6px 0;color:#5a6a8a">Client</td><td>${echapper(clientNom)}</td></tr>
-        ${client.email ? `<tr><td style="padding:6px 0;color:#5a6a8a">Email client</td><td>${echapper(client.email)}</td></tr>` : ""}
-        ${client.telephone ? `<tr><td style="padding:6px 0;color:#5a6a8a">Tél. client</td><td>${echapper(client.telephone)}</td></tr>` : ""}
-        <tr><td style="padding:6px 0;color:#5a6a8a">ID réservation</td><td><code>${bookingId}</code></td></tr>
-      </table>
-    </div>
-  `;
-  await sendEmail(
-    notaireEmail,
-    `[Notaires.io] Nouvelle réservation — ${slotLabel}`,
-    notifHtml,
-  );
-
-  // ── Emails des autres participants ───────────────────────────────────────────
-  const rdv = { bookingId, slotKey, modalite, notaireNom, dossier, clientNom, etude, adresse };
-  await envoyerAuxParticipants(
-    participantsAPrevenir(participants, client.email),
-    sujetConfirmationParticipant(rdv),
-    (p) => emailConfirmationParticipant(p, rdv),
-  );
 
   return { ok: true, bookingId };
 }

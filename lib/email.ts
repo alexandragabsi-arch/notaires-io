@@ -18,7 +18,7 @@ export async function sendEmail(
   to: string | string[],
   subject: string,
   html: string,
-  options: { bcc?: string | string[]; replyTo?: string } = {},
+  options: { bcc?: string | string[]; replyTo?: string; idempotencyKey?: string } = {},
 ): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   // On ne bloque jamais l'appelant, mais on laisse une trace : sans ce log,
@@ -34,6 +34,8 @@ export async function sendEmail(
       headers: {
         Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
+        // Même clé dans les 24 h : Resend n'envoie qu'une fois.
+        ...(options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : {}),
       },
       body: JSON.stringify({
         from: FROM,

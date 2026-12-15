@@ -47,7 +47,7 @@ export interface ReservationANotifier {
  * compte dont l'adresse confirmée est celle du rendez-vous. Sinon n'importe qui
  * pourrait, avec la clé publique, faire envoyer son texte à l'adresse de son choix.
  */
-async function saisieVerifiee(db: SupabaseClient, b: ReservationANotifier): Promise<boolean> {
+export async function saisieVerifiee(db: SupabaseClient, b: ReservationANotifier): Promise<boolean> {
   if (b.source === "site" || b.source === "mcp") return true;
   if (!b.user_id || !b.client_email) return false;
   const { data } = await db.auth.admin.getUserById(b.user_id);
@@ -55,7 +55,11 @@ async function saisieVerifiee(db: SupabaseClient, b: ReservationANotifier): Prom
   return !!u?.email_confirmed_at && u.email?.toLowerCase() === b.client_email.trim().toLowerCase();
 }
 
-async function marquer(db: SupabaseClient, id: string, colonne: "notif_client_le" | "notif_notaire_le") {
+export async function marquer(
+  db: SupabaseClient,
+  id: string,
+  colonne: "notif_client_le" | "notif_notaire_le" | "annul_notif_client_le" | "annul_notif_notaire_le",
+) {
   const { error } = await db.from("bookings").update({ [colonne]: new Date().toISOString() }).eq("id", id);
   if (error) console.error(`[notifications] ${colonne} non enregistré pour ${id} : ${error.message}`);
 }

@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { getStoredProfiles, getProfileByUserId } from "@/lib/notaire-profiles";
 import { supabase } from "@/lib/supabase";
+import { isNotaireEmail } from "@/lib/notaire-email";
 import type { ListingNotaire } from "@/lib/notaires-listing";
 import NotaireDashboard from "@/components/NotaireDashboard";
 import AccountSettings from "@/components/AccountSettings";
@@ -340,6 +341,7 @@ function EspaceNotaireInner() {
   const [profile, setProfile] = useState<ListingNotaire | null | undefined>(undefined);
   const [showWelcome, setShowWelcome] = useState(isWelcome);
   const [authed, setAuthed] = useState<boolean | null>(null); // null = en cours de vérif
+  const [compteNotaire, setCompteNotaire] = useState(false); // adresse @notaires.fr
 
   useEffect(() => {
     let cancelled = false;
@@ -358,6 +360,7 @@ function EspaceNotaireInner() {
         clearTimeout(timeout);
         const userId = data.user?.id ?? null;
         setAuthed(!!userId);
+        setCompteNotaire(isNotaireEmail(data.user?.email ?? ""));
 
         if (userId) {
           getProfileByUserId(userId)
@@ -405,12 +408,13 @@ function EspaceNotaireInner() {
 
   if (profile === null) {
     if (typeof window !== "undefined") {
-      // Connecté mais pas abonné → page marketing
+      // Notaire connecté sans fiche = inscription interrompue → il la termine
+      // Autre compte connecté → page marketing
       // Non connecté → login
       // Retour de paiement sans session = e-mail pas encore confirmé :
       // la page de connexion l'explique au lieu d'un échec muet.
       window.location.replace(
-        authed ? "/notaires" : isWelcome ? "/connexion?role=notaire&attente=1" : "/connexion?role=notaire",
+        authed ? (compteNotaire ? "/inscription" : "/notaires") : isWelcome ? "/connexion?role=notaire&attente=1" : "/connexion?role=notaire",
       );
     }
     return (

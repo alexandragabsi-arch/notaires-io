@@ -60,6 +60,15 @@ const SPECIALTIES = [
   "Rédaction d'offre",
 ];
 
+/** Remplace le mot de passe quand le notaire est déjà connecté à son compte. */
+function CompteConnecte({ email }: { email: string }) {
+  return (
+    <p className="text-[13px] leading-relaxed text-[var(--color-text-strong)] bg-[var(--color-tint-green)] rounded-xl px-4 py-3">
+      Votre compte <strong>{email}</strong> est déjà créé. Complétez ces informations pour activer votre fiche.
+    </p>
+  );
+}
+
 export default function NotaireSignup() {
   const searchParams = useSearchParams();
   const claimId = searchParams.get("claim");
@@ -141,6 +150,24 @@ export default function NotaireSignup() {
   const emailError = email.trim().length > 0 && !emailValid;
   const crpcenValid = isValidCrpcen(crpcen);
 
+  // Reprise d'une inscription interrompue : compte créé, mais fiche jamais
+  // enregistrée (cas réel du 16/12/2026). On repart du compte connecté.
+  const [compteConnecte, setCompteConnecte] = useState<string | null>(null);
+  useEffect(() => {
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        const adresse = data.session?.user.email;
+        if (!adresse || !isNotaireEmail(adresse)) return;
+        setCompteConnecte(adresse);
+        setEmail(adresse);
+      })
+      .catch(() => {});
+  }, []);
+  // Compte créé pendant cette visite : un nouvel essai après une erreur ne
+  // recrée pas le compte (Supabase refuse deux inscriptions en moins d'une minute).
+  const compteCreeRef = useRef<{ email: string; userId: string } | null>(null);
+
   // Suivi de l'entonnoir : chaque événement part une seule fois par visite, sans
   // aucune donnée saisie. keepalive : la requête survit à la redirection finale.
   const suiviRef = useRef<{ sessionId: string; envoyes: Set<EvenementInscription> } | null>(null);
@@ -221,7 +248,8 @@ export default function NotaireSignup() {
   // métier explicites, avec un message visible pour chacune (jamais de blocage
   // silencieux) : e-mail notarial valide + mot de passe (≥ 8) à l'étape Compte,
   // numéro CRPCEN à l'étape Étude.
-  const passwordValid = password.trim().length >= 8;
+  // Compte déjà créé et connecté : le mot de passe n'est plus demandé.
+  const passwordValid = !!compteConnecte || password.trim().length >= 8;
   const step0Valid = emailValid && passwordValid;
   const step1Valid = crpcenValid;
 
@@ -271,9 +299,22 @@ export default function NotaireSignup() {
     try {
       // 0. Créer ou connecter le compte Supabase Auth
       let userId: string | undefined;
-      if (email.trim() && password.trim()) {
+      const adresse = email.trim();
+      const { data: sessionActuelle } = await supabase.auth.getSession();
+      const connecte = sessionActuelle.session?.user;
+      if (connecte?.email?.toLowerCase() === adresse.toLowerCase()) {
+        // Inscription reprise : le compte existe déjà et il est connecté.
+        userId = connecte.id;
+      } else if (compteCreeRef.current?.email === adresse.toLowerCase()) {
+        userId = compteCreeRef.current.userId;
+      } else if (compteConnecte) {
+        // La session a expiré pendant la saisie : le mot de passe n'a pas été demandé.
+        setPayError("Votre session a expiré. Reconnectez-vous via la page Connexion pour terminer votre inscription.");
+        setPaying(false);
+        return;
+      } else if (adresse && password.trim()) {
         const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-          email: email.trim(),
+          email: adresse,
           password: password.trim(),
           // Lien de confirmation → page de connexion notaire avec message de succès.
           options: { emailRedirectTo: `${window.location.origin}/connexion?role=notaire&confirme=1` },
@@ -281,33 +322,35 @@ export default function NotaireSignup() {
 
         // Confirmation d'e-mail active : un e-mail déjà inscrit ne renvoie pas
         // d'erreur mais un utilisateur sans identité (anti-énumération Supabase).
-        if (!signUpError && signUpData.user && signUpData.user.identities?.length === 0) {
-          setPayError("Un compte existe déjà avec cet e-mail. Connectez-vous via la page Connexion.");
-          setPaying(false);
-          return;
-        }
+        const message = signUpError?.message.toLowerCase() ?? "";
+        const dejaInscrit =
+          (!signUpError && signUpData.user?.identities?.length === 0) ||
+          message.includes("already registered") ||
+          message.includes("already been registered");
 
-        if (signUpError) {
-          // Email déjà enregistré → essayer de se connecter avec le même mot de passe
-          if (signUpError.message.toLowerCase().includes("already registered") ||
-              signUpError.message.toLowerCase().includes("already been registered")) {
-            const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
-              email: email.trim(),
-              password: password.trim(),
-            });
-            if (signInError) {
-              setPayError("Un compte existe déjà avec cet e-mail. Vérifiez votre mot de passe ou connectez-vous via la page Connexion.");
-              setPaying(false);
-              return;
-            }
-            userId = signInData.user?.id;
-          } else {
-            setPayError("Erreur lors de la création du compte : " + signUpError.message);
+        if (dejaInscrit) {
+          // Même mot de passe : on reprend l'inscription avec ce compte.
+          const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+            email: adresse,
+            password: password.trim(),
+          });
+          if (signInError) {
+            setPayError("Un compte existe déjà avec cet e-mail. Vérifiez votre mot de passe ou connectez-vous via la page Connexion.");
             setPaying(false);
             return;
           }
+          userId = signInData.user?.id;
+        } else if (signUpError) {
+          setPayError(
+            signUpError.code === "over_email_send_rate_limit"
+              ? "Votre demande est en cours de traitement. Patientez une minute, puis réessayez."
+              : "Erreur lors de la création du compte : " + signUpError.message,
+          );
+          setPaying(false);
+          return;
         } else {
           userId = signUpData.user?.id;
+          if (userId) compteCreeRef.current = { email: adresse.toLowerCase(), userId };
         }
       }
 
@@ -501,7 +544,7 @@ export default function NotaireSignup() {
                 {claimStep === 0 && (
                   <>
                     <Field label="E-mail professionnel">
-                      <IconInput icon={Mail} type="email" value={email} onChange={setEmail} placeholder="prenom.nom@notaires.fr" />
+                      <IconInput icon={Mail} type="email" value={email} onChange={compteConnecte ? () => {} : setEmail} placeholder="prenom.nom@notaires.fr" />
                       {emailError ? (
                         <p className="text-[12px] text-red-600 mt-1.5 leading-snug">
                           Adresse non valide. Utilisez votre e-mail officiel <strong>@notaires.fr</strong> (ou un sous-domaine de votre étude).
@@ -512,10 +555,14 @@ export default function NotaireSignup() {
                         </p>
                       )}
                     </Field>
-                    <Field label="Mot de passe">
-                      <IconInput icon={Lock} type="password" value={password} onChange={setPassword} placeholder="••••••••" />
-                      <p className="text-[12px] text-[var(--color-muted)] mt-1.5">Au moins 8 caractères.</p>
-                    </Field>
+                    {compteConnecte ? (
+                      <CompteConnecte email={compteConnecte} />
+                    ) : (
+                      <Field label="Mot de passe">
+                        <IconInput icon={Lock} type="password" value={password} onChange={setPassword} placeholder="••••••••" />
+                        <p className="text-[12px] text-[var(--color-muted)] mt-1.5">Au moins 8 caractères.</p>
+                      </Field>
+                    )}
                     <label className="flex items-start gap-2.5 mt-1 cursor-pointer">
                       <input type="checkbox" checked={accept} onChange={e => setAccept(e.target.checked)} className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)] cursor-pointer" />
                       <span className="text-[13px] text-[var(--color-muted)] leading-relaxed">
@@ -741,7 +788,7 @@ export default function NotaireSignup() {
                           icon={Mail}
                           type="email"
                           value={email}
-                          onChange={setEmail}
+                          onChange={compteConnecte ? () => {} : setEmail}
                           placeholder="prenom.nom@notaires.fr"
                         />
                         {emailError ? (
@@ -768,6 +815,9 @@ export default function NotaireSignup() {
                           placeholder="01 23 45 67 89"
                         />
                       </Field>
+                      {compteConnecte ? (
+                        <CompteConnecte email={compteConnecte} />
+                      ) : (
                       <Field label="Mot de passe">
                         <IconInput
                           icon={Lock}
@@ -780,6 +830,7 @@ export default function NotaireSignup() {
                           Au moins 8 caractères.
                         </p>
                       </Field>
+                      )}
                       {!step0Valid && (
                         <p className="text-[12px] text-[var(--color-muted)] -mt-1">
                           Renseignez un e-mail <strong>@notaires.fr</strong> valide et un mot de passe pour continuer.

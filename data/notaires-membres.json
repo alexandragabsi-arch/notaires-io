@@ -633115,5 +633115,26 @@
     "role": "associé",
     "source": "notaires.fr",
     "claimed": false
+  },
+  {
+    "id": "cynthia-nakache-93260-a6660c",
+    "name": "Me Cynthia Nakache",
+    "initials": "CN",
+    "color": "default",
+    "city": "Les Lilas",
+    "citySlug": "les-lilas",
+    "officeName": "Office Notarial des Lilas",
+    "address": "144 bis rue de Paris, 93260 Les Lilas",
+    "phone": "01 80 89 35 10",
+    "website": "https://www.notairelilas.fr/",
+    "specialties": [
+      "Droit immobilier",
+      "Successions",
+      "Droit de la famille"
+    ],
+    "slotMatrix": [],
+    "role": "associé",
+    "source": "etude-site",
+    "claimed": false
   }
 ]

@@ -36,7 +36,7 @@ function emailRappel(nom: string, fin: string, joursRestants: number): string {
       de vos clients, ajoutez votre carte : aucun prélèvement avant cette date,
       puis 119 € HT/mois, sans engagement.
     </p>
-    <div style="margin-bottom:20px">${emailButton(`${SITE}/espace-notaire?carte=1`, "Ajouter ma carte et continuer")}</div>
+    <div style="margin-bottom:20px">${emailButton(`${SITE}/abonnement`, "Ajouter ma carte et continuer")}</div>
     <p style="font-size:13px;color:#5a6a8a;line-height:1.6">
       Sans carte, votre fiche reste dans l'annuaire dans sa version de base, et vous pourrez
       réactiver votre abonnement à tout moment depuis votre espace.
@@ -54,7 +54,7 @@ function emailFin(nom: string): string {
       votre photo et votre présentation sont suspendues. Tout est conservé : vous pouvez
       réactiver en un clic.
     </p>
-    <div style="margin-bottom:20px">${emailButton(`${SITE}/espace-notaire?carte=1`, "Réactiver mon abonnement")}</div>
+    <div style="margin-bottom:20px">${emailButton(`${SITE}/abonnement`, "Réactiver mon abonnement")}</div>
   `);
 }
 

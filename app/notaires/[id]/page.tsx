@@ -148,10 +148,17 @@ export async function generateMetadata({
 
   const location = n.area ? `${n.city} ${n.area}` : n.city;
   const specs = n.specialties.join(", ");
+  // Prénoms que les internautes écrivent autrement (Mickael / Michael) : la
+  // variante figure dans la description, sans alourdir le titre.
+  const variante = /mickael/i.test(n.name)
+    ? n.name.replace(/mickael/i, "Michael")
+    : /michael/i.test(n.name) && !/mickael/i.test(n.name)
+      ? n.name.replace(/michael/i, "Mickael")
+      : null;
 
   return {
     title: `${n.name} — ${n.isOffice ? "Étude notariale" : "Notaire"} à ${location}`,
-    description: `Prenez rendez-vous avec ${n.name}, notaire à ${location}. Spécialités : ${specs}. Tarifs réglementés.`,
+    description: `Prenez rendez-vous avec ${n.name}${variante ? ` (ou ${variante})` : ""}, notaire à ${location}. Spécialités : ${specs}. Tarifs réglementés.`,
     keywords: [
       `notaire ${n.city.toLowerCase()}`,
       `${n.name.toLowerCase()}`,

@@ -204,7 +204,12 @@ export default function Page() {
                 dossier : clarifier la situation, lister les pièces à réunir,
                 comprendre le calendrier et le coût. Les créneaux à distance sont
                 plus nombreux, et rien ne vous oblige à vous déplacer pour poser
-                vos questions.
+                vos questions. Valeur légale, procuration, signature à distance :
+                tout le détail est sur notre page{" "}
+                <a href="/notaire-en-ligne" className="font-semibold text-[var(--color-primary)] hover:underline">
+                  notaire en ligne
+                </a>
+                .
               </p>
               <p>
                 La signature d&apos;un acte authentique — vente, donation, testament —

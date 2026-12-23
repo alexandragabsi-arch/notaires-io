@@ -85,7 +85,7 @@ export default function Footer() {
             <p className="text-sm max-w-[320px] leading-relaxed">
               La plateforme pour{" "}
               <a href="/" className="font-semibold text-[var(--color-text-strong)] hover:text-[var(--color-accent)]">
-                prendre RDV notaire en ligne
+                prendre RDV avec un notaire
               </a>
               , pour particuliers et notaires. Pensée pour faire gagner du temps aux deux côtés.
             </p>

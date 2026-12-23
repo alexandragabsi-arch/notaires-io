@@ -277,7 +277,7 @@ function NotaireCard({ n, i }: { n: ListingNotaire; i: number }) {
             {/* CTA */}
             <a href={`/notaires/${n.id}`}
               className="mt-auto block text-center text-[13px] font-bold text-white bg-[var(--color-primary)] hover:bg-[var(--color-accent)] px-4 py-2.5 rounded-xl transition-colors">
-              Voir la page de {n.name.replace(/^Me\s+/, "")}
+              {n.isOffice ? "Voir la page de l'étude " : "Voir la page du notaire "}{n.name.replace(/^Me\s+/, "")}
             </a>
           </div>
 

@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
       <p style="margin:0 0 18px;color:#54617a;font-size:15px;line-height:1.6">
         <strong style="color:#1a2233">${echap(data[0].name)}</strong>${data[0].city ? ` · ${echap(data[0].city)}` : ""}
         (${echap(user.email)}) — ${echap(OFFRES[code].libelle)}.<br>
-        Accès offert jusqu'au <strong>${dateFr(fin)}</strong>. Rappels automatiques à J-7 et J-1.
+        Accès offert jusqu'au <strong>${dateFr(fin)}</strong>. Rappels automatiques à J-5 et J-1.
       </p>
       ${emailButton(`${SITE}/notaires/${encodeURIComponent(body.notaireId)}`, "Voir la fiche")}
     `),

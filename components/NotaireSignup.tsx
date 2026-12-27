@@ -584,7 +584,7 @@ export default function NotaireSignup() {
                         <span className="text-[13px] text-[var(--color-muted)] ml-1">offerts</span>
                       </div>
                       <p className="text-[13px] text-[var(--color-muted)]">puis <strong className="text-[var(--color-text-strong)]">{jeunePro ? "99" : "119"} € HT/mois</strong> · résiliable à tout moment</p>
-                      <p className="text-[12px] text-[var(--color-muted)] mt-1.5">{offre ? "Aucune carte demandée. Rappel par e-mail 7 jours avant la fin." : "Carte enregistrée maintenant, aucun débit avant 1 mois."}</p>
+                      <p className="text-[12px] text-[var(--color-muted)] mt-1.5">{offre ? "Aucune carte demandée. Rappel par e-mail 5 jours avant la fin." : "Carte enregistrée maintenant, aucun débit avant 1 mois."}</p>
                     </div>
                     <label className="flex items-start gap-2.5 cursor-pointer bg-white border border-[var(--color-border-soft)] rounded-xl px-4 py-3">
                       <input
@@ -1186,7 +1186,7 @@ export default function NotaireSignup() {
                         </p>
                         <p className="text-[12px] text-[var(--color-muted)] mt-1.5">
                           {offre
-                            ? "Aucune carte demandée. Rappel par e-mail 7 jours avant la fin."
+                            ? "Aucune carte demandée. Rappel par e-mail 5 jours avant la fin."
                             : "Carte enregistrée maintenant, aucun débit avant 1 mois."}
                         </p>
                       </div>

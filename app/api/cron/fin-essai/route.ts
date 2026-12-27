@@ -5,7 +5,8 @@ import { sendEmail, emailLayout, emailButton, ADMIN_EMAIL, SITE } from "@/lib/em
 import { dateFr } from "@/lib/offres";
 
 // Cron quotidien — fin des essais sans carte (offre LinkedIn, codes d'invitation).
-//   J-7 et J-1 : e-mail « ajoutez votre carte pour continuer » ;
+//   J-5 et J-1 (jours calendaires, heure de Paris ; J-5 est horodaté dans
+//   la colonne historique rappel_j7_at) : e-mail « ajoutez votre carte pour continuer » ;
 //   échéance   : statut « expire » → la fiche redevient une fiche d'annuaire
 //                de base (rien n'est supprimé, réactivation en un clic).
 // Chaque rappel est horodaté en base : deux passages du cron n'envoient
@@ -14,6 +15,13 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const JOUR = 24 * 60 * 60 * 1000;
+
+/** Jours calendaires (heure de Paris) entre deux instants : 0 = le jour même. */
+function joursCalendaires(deMs: number, aMs: number): number {
+  const minuit = (ms: number) =>
+    Date.parse(new Date(ms).toLocaleDateString("en-CA", { timeZone: "Europe/Paris" }) + "T00:00:00Z");
+  return Math.round((minuit(aMs) - minuit(deMs)) / JOUR);
+}
 
 function bearerValide(header: string | null, secret: string): boolean {
   if (!header) return false;
@@ -24,7 +32,7 @@ function bearerValide(header: string | null, secret: string): boolean {
 }
 
 function emailRappel(nom: string, fin: string, joursRestants: number): string {
-  const quand = joursRestants <= 1 ? "demain" : `dans ${joursRestants} jours`;
+  const quand = joursRestants <= 0 ? "aujourd'hui" : joursRestants === 1 ? "demain" : `dans ${joursRestants} jours`;
   return emailLayout(`
     <h1 style="font-size:22px;font-weight:700;margin-bottom:8px;color:#1a1a2e">
       Votre accès offert se termine ${quand}
@@ -82,7 +90,7 @@ export async function GET(req: NextRequest) {
   for (const e of essais ?? []) {
     const finMs = Date.parse(e.subscription_renewal_at as string);
     if (!Number.isFinite(finMs)) continue;
-    const joursRestants = Math.ceil((finMs - maintenant) / JOUR);
+    const joursRestants = joursCalendaires(maintenant, finMs);
 
     // Destinataire : l'e-mail du compte (celui qui a reçu la confirmation).
     let email: string | undefined;
@@ -92,7 +100,7 @@ export async function GET(req: NextRequest) {
     }
     const nom = (e.name as string | null) ?? "";
 
-    if (joursRestants <= 0) {
+    if (finMs <= maintenant) {
       // Échéance atteinte : bascule conditionnelle (un passage concurrent ou un
       // ajout de carte entre-temps ne sont pas écrasés).
       const { data: maj } = await db
@@ -108,7 +116,7 @@ export async function GET(req: NextRequest) {
       continue;
     }
 
-    const creneau = joursRestants <= 1 ? "rappel_j1_at" : joursRestants <= 7 ? "rappel_j7_at" : null;
+    const creneau = joursRestants <= 1 ? "rappel_j1_at" : joursRestants <= 5 ? "rappel_j7_at" : null;
     if (!creneau || e[creneau] || !email) continue;
 
     // On marque d'abord (condition « pas encore envoyé ») puis on envoie :
@@ -124,7 +132,7 @@ export async function GET(req: NextRequest) {
     await sendEmail(
       email,
       joursRestants <= 1
-        ? "Dernier jour : votre accès offert Notaires.io se termine demain"
+        ? `Votre accès offert Notaires.io se termine ${joursRestants <= 0 ? "aujourd'hui" : "demain"}`
         : `Votre accès offert Notaires.io se termine le ${dateFr(e.subscription_renewal_at as string)}`,
       emailRappel(nom, dateFr(e.subscription_renewal_at as string), joursRestants),
     );
@@ -135,8 +143,8 @@ export async function GET(req: NextRequest) {
   if (bilan.j7 + bilan.j1 + bilan.expires > 0) {
     await sendEmail(
       ADMIN_EMAIL,
-      `[Notaires.io] Fins d'essai : ${bilan.j7} rappel(s) J-7, ${bilan.j1} J-1, ${bilan.expires} expiré(s)`,
-      emailLayout(`<p style="font-size:14px">Rappels J-7 : ${bilan.j7} · J-1 : ${bilan.j1} · Essais expirés : ${bilan.expires}</p>`),
+      `[Notaires.io] Fins d'essai : ${bilan.j7} rappel(s) J-5, ${bilan.j1} J-1, ${bilan.expires} expiré(s)`,
+      emailLayout(`<p style="font-size:14px">Rappels J-5 : ${bilan.j7} · J-1 : ${bilan.j1} · Essais expirés : ${bilan.expires}</p>`),
     );
   }
 

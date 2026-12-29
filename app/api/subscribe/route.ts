@@ -212,6 +212,13 @@ export async function POST(req: NextRequest) {
     // Pré-remplir l'email si fourni
     ...(meta.email ? { customer_email: meta.email } : {}),
 
+    // Adresse de facturation complète : mention obligatoire sur une facture
+    // entre professionnels. Sans ce réglage, Checkout ne demande que le pays
+    // et la facture sort sans adresse.
+    billing_address_collection: "required",
+    // Nom de l'étude et numéro de TVA, facultatifs, repris sur la facture.
+    "tax_id_collection[enabled]": "true",
+
     // TVA 20% calculée automatiquement par Stripe Tax
     "automatic_tax[enabled]": "true",
 

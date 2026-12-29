@@ -232,6 +232,9 @@ export async function POST(req: NextRequest) {
 
     // Afficher le récap prix
     "payment_method_types[0]": "card",
+    // Toujours en euros : sans ce réglage, Stripe convertit le prix dans la
+    // devise du pays détecté (livres sterling derrière un VPN, par exemple).
+    "adaptive_pricing[enabled]": "false",
     locale: "fr",
   };
 

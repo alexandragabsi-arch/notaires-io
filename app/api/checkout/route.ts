@@ -113,6 +113,8 @@ export async function POST(req: NextRequest) {
 
   const params = toForm({
     mode: "payment",
+    // Toujours en euros, sans conversion selon le pays détecté par Stripe.
+    "adaptive_pricing[enabled]": "false",
     customer_email: body.email,
     "line_items[0][price_data][currency]": "eur",
     "line_items[0][price_data][unit_amount]": String(total),

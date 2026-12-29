@@ -10,6 +10,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendEmail } from "@/lib/email";
 import { emailDuNotaire } from "@/lib/email-notaire";
+import { jetonAgenda, lienPageAgenda } from "@/lib/agenda";
 import { adresseAffichee, adresseCompleteBAN } from "@/lib/adresse";
 import { dateLongue, emailConfirmationClient } from "@/lib/emails/confirmation-rdv";
 import { emailNouvelleReservation, sujetNouvelleReservation } from "@/lib/emails/nouvelle-reservation-notaire";
@@ -123,8 +124,12 @@ export async function notifierReservation(
   }
 
   if (!bilan.notaire) {
-    const destinataire = (b.notaire_id && (await emailDuNotaire(db, b.notaire_id))) || "contact@notaires.io";
-    bilan.notaire = await sendEmail(destinataire, sujetNouvelleReservation(b), emailNouvelleReservation(b), {
+    const emailNotaire = b.notaire_id ? await emailDuNotaire(db, b.notaire_id) : null;
+    const destinataire = emailNotaire || "contact@notaires.io";
+    // Lien personnel : uniquement dans un e-mail adressé au notaire lui-même.
+    const jeton = b.notaire_id && emailNotaire ? await jetonAgenda(db, b.notaire_id) : null;
+    const html = emailNouvelleReservation(b, jeton ? lienPageAgenda(jeton) : null);
+    bilan.notaire = await sendEmail(destinataire, sujetNouvelleReservation(b), html, {
       idempotencyKey: `reservation-${b.id}-notaire`,
     });
     if (bilan.notaire) await marquer(db, b.id, "notif_notaire_le");

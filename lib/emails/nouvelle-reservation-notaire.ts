@@ -10,7 +10,7 @@ export function sujetNouvelleReservation(b: Pick<RdvPourRappel, "slot_key" | "sl
   return `[Notaires.io] Nouvelle réservation — ${b.slot_key ? dateLongue(b.slot_key) : b.slot_label ?? ""}`;
 }
 
-export function emailNouvelleReservation(b: RdvPourRappel): string {
+export function emailNouvelleReservation(b: RdvPourRappel, lienAgenda: string | null = null): string {
   const ligne = (libelle: string, valeur: string | null) =>
     valeur
       ? `<tr><td style="padding:5px 0;color:#7588a8;font-size:14px;width:110px;vertical-align:top">${libelle}</td><td style="padding:5px 0;color:#1C4587;font-size:15px;vertical-align:top">${echapper(valeur).replace(/\r?\n/g, "<br>")}</td></tr>`
@@ -37,5 +37,11 @@ export function emailNouvelleReservation(b: RdvPourRappel): string {
       Retrouvez ce rendez-vous dans votre
       <a href="${SITE}/espace-notaire" style="color:#4980E6;font-weight:600;text-decoration:none">espace notaire</a>.
     </p>
+    ${lienAgenda
+      ? `<p style="font-size:14px;color:#5a6a8a;margin:12px 0 0">
+      <a href="${lienAgenda}" style="color:#4980E6;font-weight:600;text-decoration:none">Afficher mes rendez-vous dans mon agenda</a>
+      (Outlook, Google, Apple), à relier une seule fois.
+    </p>`
+      : ""}
   `);
 }

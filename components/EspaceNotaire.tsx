@@ -36,6 +36,7 @@ import GoogleVisibilite from "@/components/GoogleVisibilite";
 import CommandesCartes from "@/components/CommandesCartes";
 import BandeauAbonnement from "@/components/BandeauAbonnement";
 import DisponibilitesEditor from "@/components/DisponibilitesEditor";
+import LienAgenda from "@/components/LienAgenda";
 
 const SITE_URL =
   typeof window !== "undefined"
@@ -506,6 +507,8 @@ function EspaceNotaireInner() {
         >
           <DisponibilitesEditor profile={profile} />
         </motion.div>
+
+        <LienAgenda notaireId={profile.id} />
 
       </div>
 
